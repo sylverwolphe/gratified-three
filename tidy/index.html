@@ -679,6 +679,75 @@ select.ctrl { cursor:pointer; color:var(--ink-soft); }
 .pm-sep { height:1px; background:var(--border); margin:4px 0; }
 #backdrop { z-index:510; }   /* a task opened from a shift sits on top of it */
 
+/* ═══════════════════ SHOPPING LIST ═══════════════════ */
+.shopbtn {
+  position:relative; flex-shrink:0; width:30px; height:28px; padding:0;
+  display:flex; align-items:center; justify-content:center;
+  border:1px solid var(--border); border-radius:var(--radius);
+  background:var(--surface); color:var(--ink-soft); cursor:pointer; transition:all .12s;
+}
+.shopbtn:hover { border-color:var(--ink-soft); color:var(--ink); }
+.shopbtn svg { width:16px; height:16px; }
+.shop-n {
+  position:absolute; top:-6px; right:-6px; min-width:15px; height:15px; padding:0 4px;
+  border-radius:8px; background:var(--accent); color:#fff;
+  font-size:9.5px; font-weight:700; line-height:15px; text-align:center;
+}
+.shop-n:empty { display:none; }
+.shop-back { position:fixed; inset:0; z-index:400; background:rgba(36,33,29,.25); }
+.shop {
+  position:absolute; top:0; right:0; bottom:0; width:380px; max-width:100%;
+  background:var(--surface); border-left:1px solid var(--border-2);
+  box-shadow:-8px 0 30px rgba(36,33,29,.14);
+  display:flex; flex-direction:column; animation:shopIn .16s ease;
+}
+@keyframes shopIn { from{transform:translateX(24px);opacity:0} to{transform:none;opacity:1} }
+.shop-head { display:flex; align-items:center; gap:8px; padding:11px 14px; border-bottom:1px solid var(--border); }
+.shop-head b { font-size:14px; flex:1; }
+.shop-edit { background:none; border:none; cursor:pointer; color:var(--ink-dim); font-size:12px; font-weight:600; padding:4px 6px; }
+.shop-edit:hover, .shop-edit.on { color:var(--accent); }
+.shop-body { flex:1; overflow-y:auto; padding:12px 14px 24px; }
+.shop-tabs { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:11px; }
+.shop-tab {
+  border:1px solid var(--border-2); border-radius:14px; background:transparent; cursor:pointer;
+  padding:5px 11px; font-size:12px; font-weight:600; color:var(--ink-soft);
+}
+.shop-tab:hover { border-color:var(--ink-soft); }
+.shop-tab.on { background:var(--ink); border-color:var(--ink); color:#fff; }
+.shop-tab.new { border-style:dashed; color:var(--ink-dim); }
+.shop-tab span { opacity:.65; margin-left:4px; font-variant-numeric:tabular-nums; }
+.shop-add { display:flex; gap:6px; }
+.shop-add input { flex:1; min-width:0; }
+.shop-add select { flex:0 1 128px; width:128px; min-width:0; font-size:12px; color:var(--ink-soft); }
+.shop-h { font-size:10.5px; font-weight:700; letter-spacing:.8px; text-transform:uppercase; color:var(--ink-dim); margin:17px 0 5px; }
+.shop-v { font-size:12px; font-weight:700; color:var(--accent); margin:10px 0 1px; }
+.shop-row { display:flex; align-items:center; gap:8px; border-bottom:1px solid var(--border); min-height:36px; }
+.shop-row label { flex:1; min-width:0; display:flex; align-items:center; gap:9px; padding:8px 0; cursor:pointer; font-size:13.5px; word-break:break-word; }
+.shop-row input[type=checkbox] { width:16px; height:16px; accent-color:var(--accent); flex-shrink:0; cursor:pointer; }
+.shop-qty { width:62px; border:none; border-radius:4px; background:var(--bg); padding:4px 6px; font-size:12px; color:var(--ink); text-align:right; outline:none; }
+.shop-qty:focus { box-shadow:0 0 0 1px var(--accent); }
+.shop-x { background:none; border:none; cursor:pointer; color:var(--ink-dim); font-size:16px; line-height:1; padding:6px 4px; }
+.shop-x:hover { color:var(--hi); }
+.shop-chips { display:flex; flex-wrap:wrap; gap:6px; padding-top:3px; }
+.shop-chip {
+  border:1px solid var(--border-2); border-radius:var(--radius); background:var(--bg); cursor:pointer;
+  padding:6px 10px; font-size:12.5px; font-weight:500; color:var(--ink); text-align:left;
+}
+.shop-chip:hover { border-color:var(--accent); color:var(--accent); }
+.shop-chip small { color:var(--ink-dim); font-size:10.5px; margin-left:5px; }
+.shop-none { font-size:12px; color:var(--ink-dim); padding:6px 0; }
+.shop-erow { display:flex; align-items:center; gap:6px; margin-bottom:6px; }
+.shop-erow input { flex:1; min-width:0; }
+.shop-erow select { flex:0 0 116px; width:116px; font-size:12px; }
+.shop-erow small { flex:0 0 58px; font-size:10px; color:var(--ink-dim); line-height:1.25; }
+.shop-undo {
+  display:flex; align-items:center; gap:10px; padding:10px 14px;
+  background:var(--ink); color:#fff; font-size:12.5px;
+}
+.shop-undo:empty { display:none; }
+.shop-undo span { flex:1; min-width:0; }
+.shop-undo button { background:none; border:none; color:#fff; font-weight:700; font-size:12.5px; text-decoration:underline; cursor:pointer; padding:2px 4px; }
+
 @media (hover:none) { .modal .mdel, .modal .pick { opacity:.7; } .modal .pick.set { opacity:1; } }
 
 /* ═══════════════════ RESPONSIVE ═══════════════════ */
@@ -686,6 +755,9 @@ select.ctrl { cursor:pointer; color:var(--ink-soft); }
   .hcontrols input.ctrl { display:none; }
   .hcontrols select.ctrl { display:none; }
   .header { gap:8px; }
+  .hcontrols { display:none; }
+  .hstats { flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; }
+  .shop input:not([type=checkbox]), .shop select { font-size:16px; }   /* stops iPhone zooming in on tap */
   .tabbar { display:flex; }
 
   .board {
@@ -734,6 +806,10 @@ select.ctrl { cursor:pointer; color:var(--ink-soft); }
     <select class="ctrl" id="filtLabel" onchange="applyFilter()"></select>
   </div>
   <div class="hstats" id="stats"></div>
+  <button class="shopbtn" onclick="openShop()" title="Shopping list" aria-label="Shopping list">
+    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 6.5h13l-1.3 7H2.8zM4.5 6.5 7 2M11.5 6.5 9 2M6 9v2M10 9v2"/></svg>
+    <span class="shop-n" id="shop-n"></span>
+  </button>
   <button class="lockbtn" onclick="lockApp()" title="Lock this device">Lock</button>
 </header>
 
@@ -808,6 +884,19 @@ select.ctrl { cursor:pointer; color:var(--ink-soft); }
   </div>
 </div>
 
+<!-- SHOPPING LIST -->
+<div class="shop-back" id="shop-back" style="display:none" onclick="if(event.target===this)closeShop()">
+  <aside class="shop" role="dialog" aria-label="Shopping list" onkeydown="shopKey(event)">
+    <div class="shop-head">
+      <b>Shopping list</b>
+      <button class="shop-edit" id="shop-edit" onclick="shopToggleEdit()">Edit</button>
+      <button class="modal-close" onclick="closeShop()" aria-label="Close">×</button>
+    </div>
+    <div class="shop-body" id="shop-body"></div>
+    <div class="shop-undo" id="shop-undo" role="status"></div>
+  </aside>
+</div>
+
 <!-- SHIFT PICKER (shared by every task + subtask) -->
 <div class="pickmenu" id="pickmenu" style="display:none"></div>
 
@@ -845,6 +934,7 @@ const app  = initializeApp(firebaseConfig);
 const rtdb = getDatabase(app);
 const stateRef  = ref(rtdb, 'ops-board/state');
 const shiftsRef = ref(rtdb, 'ops-board/shifts');
+const SHOP_PATH = 'ops-board/shop';
 
 /* ──────── CONSTANTS ──────── */
 const COLS = [
@@ -1034,6 +1124,7 @@ function startSync() {
     const sig = JSON.stringify(Object.values(shifts).map(s => [s.id, s.date, s.start, s.who]));
     if (sig !== shiftSig) { shiftSig = sig; render(); }
   }, err => console.error('RTDB shifts read error:', err));
+  startShop();
 }
 async function save() {
   try { await set(stateRef, JSON.parse(JSON.stringify(db))); }
@@ -1046,7 +1137,7 @@ async function saveShifts() {
 
 /* ──────── FOCUS PRESERVATION ──────── */
 function cssEsc(s){ return (window.CSS && CSS.escape) ? CSS.escape(s) : String(s).replace(/["\\]/g,'\\$&'); }
-function isTransientKey(k){ return k.startsWith('quick:') || k.startsWith('subadd:') || k.startsWith('rename:') || k.startsWith('projname:') || k.startsWith('ssub:'); }
+function isTransientKey(k){ return k.startsWith('quick:') || k.startsWith('subadd:') || k.startsWith('rename:') || k.startsWith('projname:') || k.startsWith('ssub:') || k.startsWith('shop:'); }
 function captureFocus() {
   const el = document.activeElement;
   if (!el || !el.getAttribute) return null;
@@ -2384,6 +2475,184 @@ window.exportICS = function(){
   setTimeout(()=>URL.revokeObjectURL(a.href),2000);
 };
 
+/* ══════════════ SHOPPING LIST ══════════════
+   shop/vendors/{id} = { id, name, at }
+   shop/items/{id}   = { id, name, vendor, qty, need, at, log:{ key:{at,qty} } }
+   · Items are never used up: "need" just says whether one is on the list now.
+   · Each tick adds a dated entry to log — the raw material for working out
+     how often something gets bought.
+   · Every change writes only its own field, so people adding at the same
+     time don't overwrite each other. */
+const SHOP_SEED = [['rainbow','Rainbow Grocery'],['costco','Business Costco']];
+let shop       = { vendors:{}, items:{} };
+let shopOpen   = false;
+let shopEdit   = false;
+let shopTab    = store.get('shop-tab') || '';   // '' = all vendors
+let shopTo     = store.get('shop-to')  || '';   // where new items go while on "All"
+let shopQ      = '';
+let shopLast   = null;                          // last tick, for Undo
+let shopTimer  = null;
+let shopHold   = false, shopStale = false;
+
+function startShop(){
+  onValue(ref(rtdb, SHOP_PATH), snap => {
+    const v = snap.val();
+    shop = { vendors:v?.vendors||{}, items:v?.items||{} };
+    if (!v) { SHOP_SEED.forEach(([id,name],i) => shopPut('vendors/'+id, { id, name, at:i })); shopPut('seeded', true); }
+    renderShop();
+  }, err => { console.error('RTDB shop read error:', err); shopSay('Can’t load the list. Check the database rules allow ops-board/shop.'); });
+}
+async function shopPut(path, val){
+  try { await set(ref(rtdb, SHOP_PATH+'/'+path), val); }
+  catch (e) { console.error('RTDB shop write error:', e); shopSay('That didn’t save. Check your connection and try again.'); }
+}
+function shopVendors(){ return Object.values(shop.vendors).filter(v=>v&&v.id).sort((a,b)=>(a.at||0)-(b.at||0)); }
+function shopItems(){ return Object.values(shop.items).filter(i=>i&&i.id&&i.name); }
+function vendorOf(i){ return shop.vendors[i.vendor] ? i.vendor : ''; }
+function buys(i){ return Object.values(i.log||{}); }
+function byUse(a,b){ return buys(b).length-buys(a).length || a.name.localeCompare(b.name); }
+
+function shopSay(msg, undo){
+  const el=document.getElementById('shop-undo');
+  clearTimeout(shopTimer);
+  el.innerHTML = msg ? `<span>${esc(msg)}</span>${undo?'<button onclick="shopUndo()">Undo</button>':''}` : '';
+  if (msg) shopTimer=setTimeout(()=>{ el.innerHTML=''; shopLast=null; }, 7000);
+}
+
+/* A redraw between press and release would swallow the tap, so wait for it to land. */
+document.addEventListener('pointerdown', e=>{ if(e.target.closest?.('#shop-body')) shopHold=true; }, true);
+['pointerup','pointercancel'].forEach(ev=>document.addEventListener(ev, ()=>{
+  if (shopHold) setTimeout(()=>{ shopHold=false; if(shopStale) renderShop(); }, 60);
+}, true));
+
+function renderShop(){
+  const items=shopItems(), need=items.filter(i=>i.need);
+  document.getElementById('shop-n').textContent = need.length||'';
+  if (!shopOpen) return;
+  if (shopHold) { shopStale=true; return; }
+  shopStale=false;
+  if (shopTab && !shop.vendors[shopTab]) shopTab='';
+  if (shopTo  && !shop.vendors[shopTo])  shopTo='';
+  const body=document.getElementById('shop-body'), top=body.scrollTop, f=captureFocus();
+  const eb=document.getElementById('shop-edit');
+  eb.textContent=shopEdit?'Done':'Edit'; eb.classList.toggle('on',shopEdit);
+  body.innerHTML = shopEdit ? shopEditHTML(items) : shopListHTML(items,need);
+  body.scrollTop=top;
+  if (f && body.querySelector(`[data-fkey="${cssEsc(f.key)}"]`)) restoreFocus(f);
+}
+function vendorOpts(sel){
+  return `<option value="">No vendor</option>`+shopVendors().map(v=>`<option value="${v.id}"${v.id===sel?' selected':''}>${esc(v.name)}</option>`).join('');
+}
+function shopListHTML(items,need){
+  const vs=shopVendors(), q=shopQ.trim().toLowerCase();
+  const inTab=i=>!shopTab||vendorOf(i)===shopTab;
+  const count=id=>need.filter(i=>vendorOf(i)===id).length;
+  const tab=(id,name,n)=>`<button class="shop-tab${shopTab===id?' on':''}" onclick="shopSetTab('${id}')">${esc(name)}${n?`<span>${n}</span>`:''}</button>`;
+  const row=i=>`<div class="shop-row">
+      <label><input type="checkbox" onchange="shopGot('${i.id}')">${esc(i.name)}</label>
+      <input class="shop-qty" data-fkey="shop:qty:${i.id}" value="${esc(i.qty||'')}" placeholder="qty" aria-label="Quantity of ${esc(i.name)}"
+        onchange="shopPatch('${i.id}','qty',this.value)" onkeydown="if(event.key==='Enter')this.blur()">
+      <button class="shop-x" title="Take off the list (stays saved)" aria-label="Take ${esc(i.name)} off the list" onclick="shopNeed('${i.id}',false)">×</button>
+    </div>`;
+  const list=need.filter(inTab).sort((a,b)=>(a.at||0)-(b.at||0));
+  const groups=shopTab ? list.map(row).join('')
+    : [...vs,{id:'',name:'No vendor'}].map(v=>{
+        const g=list.filter(i=>vendorOf(i)===v.id);
+        return g.length?`<div class="shop-v">${esc(v.name)}</div>${g.map(row).join('')}`:'';
+      }).join('');
+  const saved=items.filter(i=>!i.need&&inTab(i)&&(!q||i.name.toLowerCase().includes(q))).sort(byUse);
+  return `<div class="shop-tabs">${tab('','All',need.length)}${vs.map(v=>tab(v.id,v.name,count(v.id))).join('')}
+      <button class="shop-tab new" onclick="shopAddVendor()">+ vendor</button></div>
+    <div class="shop-add">
+      <input class="f-input" data-fkey="shop:add" id="shop-add" value="${esc(shopQ)}" placeholder="Add or find an item…" autocomplete="off" enterkeyhint="done"
+        oninput="shopFind(this.value)" onkeydown="if(event.key==='Enter')shopAdd()">
+      ${shopTab||!vs.length?'':`<select class="f-input" title="Vendor for new items" aria-label="Vendor for new items" onchange="shopSetTo(this.value)">${vendorOpts(shopTo)}</select>`}
+      <button class="btn btn-primary" onclick="shopAdd()">Add</button>
+    </div>
+    <div class="shop-h">To buy</div>
+    ${groups||'<div class="shop-none">Nothing needed right now.</div>'}
+    <div class="shop-h">Tap to add again</div>
+    ${saved.length?`<div class="shop-chips">${saved.map(i=>`<button class="shop-chip" onclick="shopNeed('${i.id}',true)">+ ${esc(i.name)}${!shopTab&&vendorOf(i)?`<small>${esc(shop.vendors[i.vendor].name)}</small>`:''}</button>`).join('')}</div>`
+      :`<div class="shop-none">${q?'No saved match. Press Add to save it.':'Items you’ve bought or taken off the list wait here.'}</div>`}`;
+}
+function shopEditHTML(items){
+  const last=i=>{ const l=buys(i).map(x=>x.at).sort(); return l.length?`${l.length}× · last ${new Date(l[l.length-1]).toLocaleDateString('en-US',{month:'short',day:'numeric'})}`:''; };
+  return `<div class="shop-h" style="margin-top:0">Vendors</div>
+    ${shopVendors().map(v=>`<div class="shop-erow">
+      <input class="f-input" data-fkey="shop:v:${v.id}" value="${esc(v.name)}" aria-label="Vendor name" onchange="shopRenameVendor('${v.id}',this.value)" onkeydown="if(event.key==='Enter')this.blur()">
+      <button class="shop-x" aria-label="Delete ${esc(v.name)}" onclick="shopDelVendor('${v.id}')">×</button></div>`).join('')}
+    <button class="add-sub-btn" onclick="shopAddVendor()">+ add vendor</button>
+    <div class="shop-h">Saved items</div>
+    ${items.sort((a,b)=>a.name.localeCompare(b.name)).map(i=>`<div class="shop-erow">
+      <input class="f-input" data-fkey="shop:i:${i.id}" value="${esc(i.name)}" aria-label="Item name" onchange="shopPatch('${i.id}','name',this.value)" onkeydown="if(event.key==='Enter')this.blur()">
+      <small>${last(i)}</small>
+      <select class="f-input" aria-label="Vendor for ${esc(i.name)}" onchange="shopPatch('${i.id}','vendor',this.value)">${vendorOpts(vendorOf(i))}</select>
+      <button class="shop-x" aria-label="Delete ${esc(i.name)}" onclick="shopDelItem('${i.id}')">×</button></div>`).join('')||'<div class="shop-none">No saved items yet.</div>'}`;
+}
+
+window.openShop = function(){ shopOpen=true; document.getElementById('shop-back').style.display='block'; renderShop(); };
+window.closeShop = function(){ shopOpen=false; shopEdit=false; shopQ=''; document.getElementById('shop-back').style.display='none'; };
+window.shopKey = function(e){
+  if (e.key!=='Escape') return;
+  e.preventDefault();
+  if (shopQ) { shopQ=''; const a=document.getElementById('shop-add'); if(a) a.value=''; renderShop(); } else closeShop();
+};
+window.shopToggleEdit = function(){ shopEdit=!shopEdit; shopQ=''; renderShop(); };
+window.shopSetTab = function(id){ shopTab=id; store.set('shop-tab',id); renderShop(); };
+window.shopSetTo  = function(id){ shopTo=id;  store.set('shop-to',id);  renderShop(); };
+window.shopFind   = function(v){ shopQ=v; renderShop(); };
+window.shopAdd = function(){
+  const el=document.getElementById('shop-add'), name=el.value.trim(); if(!name) return;
+  el.value=''; shopQ='';
+  const vendor=shopTab||shopTo;
+  const same=shopItems().filter(i=>i.name.toLowerCase()===name.toLowerCase());
+  const hit=same.find(i=>vendorOf(i)===vendor) || (!shopTab&&same[0]);   /* already saved → reuse it, no duplicates */
+  if (hit) shopNeed(hit.id,true);
+  else { const id=uid(); shopPut('items/'+id,{ id, name, vendor, qty:'', need:true, at:Date.now() }); }
+  renderShop(); document.getElementById('shop-add')?.focus();
+};
+window.shopNeed = function(id,on){
+  if(!shop.items[id]) return;
+  if (shopLast?.id===id) { shopLast=null; shopSay(''); }   /* re-added: a late Undo would erase that purchase */
+  if (on&&!shop.items[id].need) shopPut('items/'+id+'/at',Date.now());
+  shopPut('items/'+id+'/need',on);
+  if (on&&shopQ){ shopQ=''; const a=document.getElementById('shop-add'); if(a) a.value=''; renderShop(); }
+};
+window.shopGot = function(id){
+  const i=shop.items[id]; if(!i) return;
+  const key=uid(), name=i.name;
+  shopPut('items/'+id+'/log/'+key,{ at:new Date().toISOString(), qty:i.qty||'' });
+  shopPut('items/'+id+'/need',false);
+  shopLast={id,key}; shopSay('Got '+name,true);
+};
+window.shopUndo = function(){
+  if(!shopLast) return;
+  const {id,key}=shopLast; shopLast=null; shopSay('');
+  if(!shop.items[id]) return;
+  shopPut('items/'+id+'/log/'+key,null); shopPut('items/'+id+'/need',true);
+};
+window.shopPatch = function(id,field,v){
+  v=v.trim(); if(!shop.items[id]) return;
+  if (field==='name'&&!v) { renderShop(); return; }
+  shopPut('items/'+id+'/'+field,v);
+};
+window.shopDelItem = function(id){
+  const i=shop.items[id]; if(!i||!confirm('Delete “'+i.name+'” and its history for everyone?')) return;
+  shopPut('items/'+id,null);
+};
+window.shopAddVendor = function(){
+  const name=(prompt('Vendor name')||'').trim(); if(!name) return;
+  const old=shopVendors().find(v=>v.name.toLowerCase()===name.toLowerCase());
+  const id=old?old.id:uid();
+  if(!old) shopPut('vendors/'+id,{ id, name, at:Date.now() });
+  if(!shopEdit) shopSetTab(id);
+};
+window.shopRenameVendor = function(id,v){ v=v.trim(); if(v&&shop.vendors[id]) shopPut('vendors/'+id+'/name',v); else renderShop(); };
+window.shopDelVendor = function(id){
+  const v=shop.vendors[id]; if(!v||!confirm('Delete “'+v.name+'”? Its items stay saved under “No vendor”.')) return;
+  shopPut('vendors/'+id,null);
+};
+
 /* ──────── GATE (cover password) ──────── */
 function gateVisible() { return document.getElementById('gate').style.display !== 'none'; }
 function revealApp() {
@@ -2411,6 +2680,7 @@ function checkGate() {
 document.addEventListener('keydown', e => {
   if (gateVisible()) return;
   if (e.key === 'Escape' && pick) { closePick(); return; }
+  if (shopOpen) { if (e.key === 'Escape' && !e.defaultPrevented) closeShop(); return; }
   const tag = (document.activeElement?.tagName||'').toLowerCase();
   const typing = tag==='input' || tag==='textarea' || document.activeElement?.isContentEditable;
   if (typing) return;
