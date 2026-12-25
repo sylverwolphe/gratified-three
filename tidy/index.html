@@ -627,6 +627,60 @@ select.ctrl { cursor:pointer; color:var(--ink-soft); }
 .preset:hover { border-color:var(--accent); color:var(--accent); }
 .foot-group { display:flex; gap:8px; align-items:center; }
 
+/* shift checklist + board links */
+.sh-n { font-size:9px; font-weight:700; color:var(--ink-dim); font-variant-numeric:tabular-nums; margin-left:4px; }
+.sh-n:empty { display:none; }
+.shift-drop { outline:2px solid var(--accent); outline-offset:1px; }
+.sl-main {
+  flex:1; min-width:0; border:none; background:none; cursor:pointer; text-align:left;
+  font-size:12.5px; color:var(--ink); padding:1px 2px; word-break:break-word;
+}
+.sl-main:hover { color:var(--accent); }
+.sl-src { font-size:10.5px; color:var(--ink-dim); margin-left:5px; }
+.mrow.done .sl-main { text-decoration:line-through; color:var(--ink-dim); }
+.sl-add { display:flex; gap:6px; margin-top:7px; }
+.sl-add input { flex:1; min-width:0; font-size:12.5px; }
+.sl-add select { flex:0 1 130px; min-width:0; width:130px; font-size:12px; color:var(--ink-soft); cursor:pointer; }
+
+/* shift tag: hidden until hover, unless something is assigned */
+.pick {
+  flex-shrink:0; display:inline-flex; align-items:center; gap:4px;
+  border:none; background:none; cursor:pointer; line-height:1; padding:1px 2px;
+  font-size:10px; font-weight:600; color:var(--ink-dim); white-space:nowrap;
+  border-radius:3px; opacity:0; transition:opacity .12s, color .12s;
+}
+.pick svg { width:11px; height:11px; display:block; }
+.pick i { width:6px; height:6px; border-radius:50%; flex-shrink:0; }
+.pick.set { opacity:1; color:var(--ink-soft); }
+.pick.late { color:var(--hi); }
+.sub-row:hover .pick, .mrow:hover .pick, .task:hover .task-footer .pick, .pick:focus-visible { opacity:1; }
+.pick:hover { color:var(--accent); }
+.shift-field { text-align:left; cursor:pointer; display:flex; align-items:center; gap:7px; }
+.shift-field i { width:7px; height:7px; border-radius:50%; flex-shrink:0; }
+.shift-field.none { color:var(--ink-dim); }
+
+.pickmenu {
+  position:fixed; z-index:700; width:250px; max-height:280px; overflow-y:auto;
+  background:var(--surface); border:1px solid var(--border-2); border-radius:7px;
+  box-shadow:0 8px 26px rgba(36,33,29,.16); padding:5px;
+}
+.pm-head { font-size:10px; font-weight:700; letter-spacing:.6px; text-transform:uppercase; color:var(--ink-dim); padding:5px 7px; }
+.pm-none { font-size:11.5px; color:var(--ink-dim); padding:4px 7px 8px; }
+.pm-item {
+  display:flex; align-items:center; gap:7px; width:100%; padding:6px 7px;
+  border:none; background:none; border-radius:4px; cursor:pointer; text-align:left;
+  font-size:12px; color:var(--ink);
+}
+.pm-item:hover, .pm-item.on { background:var(--accent-soft); }
+.pm-item i { width:7px; height:7px; border-radius:50%; flex-shrink:0; }
+.pm-item span { flex:1; min-width:0; }
+.pm-item small { font-size:10.5px; color:var(--ink-dim); white-space:nowrap; }
+.pm-act { color:var(--ink-soft); font-weight:600; }
+.pm-sep { height:1px; background:var(--border); margin:4px 0; }
+#backdrop { z-index:510; }   /* a task opened from a shift sits on top of it */
+
+@media (hover:none) { .modal .mdel, .modal .pick { opacity:.7; } .modal .pick.set { opacity:1; } }
+
 /* ═══════════════════ RESPONSIVE ═══════════════════ */
 @media (max-width: 860px) {
   .hcontrols input.ctrl { display:none; }
@@ -753,6 +807,9 @@ select.ctrl { cursor:pointer; color:var(--ink-soft); }
     <div class="modal-foot" id="shift-foot"></div>
   </div>
 </div>
+
+<!-- SHIFT PICKER (shared by every task + subtask) -->
+<div class="pickmenu" id="pickmenu" style="display:none"></div>
 
 <!-- GATE -->
 <div class="gate" id="gate" style="display:flex">
@@ -887,6 +944,10 @@ let syncStarted     = false;
 /* schedule state */
 let shifts       = {};
 let shiftDraft   = null;   // shift modal working copy
+let shiftSig     = '';     // what the board's shift tags were last drawn from
+let shiftListKey = '';     // last-drawn checklist markup (skips needless redraws)
+let calDrawn     = '';     // last-drawn calendar view, so redraws keep their scroll
+let pick         = null;   // { tid, sid } while the shift picker is open
 let calAnchor    = new Date();
 let calView      = store.get('cal-view');
 if (!['week','hours','month'].includes(calView)) calView = 'week';
@@ -968,7 +1029,10 @@ function startSync() {
   }, err => console.error('RTDB read error:', err));
   onValue(shiftsRef, snap => {
     shifts = snap.val() || {};
-    renderCal();
+    renderCal(); refreshShiftList();
+    /* only redraw the board when something its shift tags show has changed */
+    const sig = JSON.stringify(Object.values(shifts).map(s => [s.id, s.date, s.start, s.who]));
+    if (sig !== shiftSig) { shiftSig = sig; render(); }
   }, err => console.error('RTDB shifts read error:', err));
 }
 async function save() {
@@ -982,7 +1046,7 @@ async function saveShifts() {
 
 /* ──────── FOCUS PRESERVATION ──────── */
 function cssEsc(s){ return (window.CSS && CSS.escape) ? CSS.escape(s) : String(s).replace(/["\\]/g,'\\$&'); }
-function isTransientKey(k){ return k.startsWith('quick:') || k.startsWith('subadd:') || k.startsWith('rename:') || k.startsWith('projname:'); }
+function isTransientKey(k){ return k.startsWith('quick:') || k.startsWith('subadd:') || k.startsWith('rename:') || k.startsWith('projname:') || k.startsWith('ssub:'); }
 function captureFocus() {
   const el = document.activeElement;
   if (!el || !el.getAttribute) return null;
@@ -1036,6 +1100,7 @@ function render() {
   const f = captureFocus();
   renderStats(); renderProjects(); renderTabs(); renderBoard();
   restoreFocus(f);
+  refreshShiftList(); refreshShiftCounts();
 }
 
 function renderStats() {
@@ -1396,6 +1461,7 @@ function buildCard(task, col) {
        <input type="text" class="sub-text" data-fkey="sub:${task.id}:${s.id}" value="${esc(s.title)}"
          onblur="patchSubInline('${task.id}','${s.id}',this.value)"
          onkeydown="if(event.key==='Enter')this.blur()">
+       ${pickBtn(task.id, s)}
        <button class="sub-x" onclick="deleteSubInline('${task.id}','${s.id}')">×</button>
      </div>`
   ).join('');
@@ -1417,7 +1483,9 @@ function buildCard(task, col) {
      <div class="task-footer">
        ${task.dueDate  ? `<span class="task-due${isOD?' overdue':''}">${fmtDate(task.dueDate)}</span>` : ''}
        ${(task.labels||[]).map(l=>`<span class="task-label">${l}</span>`).join('')}
+       ${task.shiftId && shifts[task.shiftId] ? pickBtn(task.id, null, task) : ''}
        <div class="task-move">
+         ${task.shiftId && shifts[task.shiftId] ? '' : pickBtn(task.id, null, task)}
          <button class="mv-btn" title="Move to ${prevCol?prevCol.label:''}" ${!prevCol?'disabled':''} onclick="event.stopPropagation();moveTask('${task.id}','${task.column}','${prevCol?prevCol.id:''}')">‹</button>
          <button class="mv-btn" title="Move to ${nextCol?nextCol.label:''}" ${!nextCol?'disabled':''} onclick="event.stopPropagation();moveTask('${task.id}','${task.column}','${nextCol?nextCol.id:''}')">›</button>
        </div>
@@ -1486,7 +1554,9 @@ function collapseToSub(parentId, childId) {
   const child  = p.tasks?.[childId];
   if (!parent || !child) return;
   parent.subtasks = parent.subtasks || [];
-  parent.subtasks.push({ id:uid(), title:child.title, done:false });
+  const sub = { id:uid(), title:child.title, done:false };
+  if (child.shiftId) sub.shiftId = child.shiftId;
+  parent.subtasks.push(sub);
   p.columns[child.column] = (p.columns[child.column]||[]).filter(i => i !== childId);
   delete p.tasks[childId];
   expandedSubs.add(parentId);
@@ -1496,12 +1566,17 @@ function collapseToSub(parentId, childId) {
 }
 
 /* ──────── MOVE / DELETE ──────── */
-function moveTask(taskId, from, to) {
-  const p = activeProj(); if (!p) return;
-  if (!to || from === to || !p.tasks?.[taskId]) return;
-  p.tasks[taskId].column = to;
+function moveTaskIn(p, taskId, from, to) {
+  const t = p?.tasks?.[taskId];
+  if (!t || !to || from === to) return false;
+  if (to === 'done') t.doneFrom = from;   /* so un-ticking on a shift can put it back */
+  t.column = to;
   p.columns[from] = (p.columns[from]||[]).filter(i => i !== taskId);
   p.columns[to]   = [...(p.columns[to]||[]), taskId];
+  return true;
+}
+function moveTask(taskId, from, to) {
+  if (!moveTaskIn(activeProj(), taskId, from, to)) return;
   save(); render();
   if (openId === taskId) renderModal(taskId);
 }
@@ -1603,6 +1678,7 @@ function renderModal(taskId) {
        <input type="text" class="mtitle" value="${esc(s.title)}"
          onblur="patchSub('${taskId}','${s.id}',this.value)"
          onkeydown="if(event.key==='Enter')this.blur()">
+       ${pickBtn(taskId, s)}
        <button class="mdel" onclick="deleteSub('${taskId}','${s.id}')">×</button>
      </div>`
   ).join('');
@@ -1644,6 +1720,10 @@ function renderModal(taskId) {
          <div class="f-label">Project</div>
          <select class="f-input" onchange="handleProjChange('${taskId}',this.value)">${projOpts}</select>
        </div>
+     </div>
+     <div>
+       <div class="f-label">Shift</div>
+       ${shiftField(t)}
      </div>
      <div>
        <div class="f-label">Subtasks <span class="f-hint">— also editable right on the board</span></div>
@@ -1714,6 +1794,10 @@ function fmtT(t){ const m=toMin(t); let h=Math.floor(m/60); const mm=m%60, ap=h>
 function fmtRangeT(a,b){ return fmtT(a)+'–'+fmtT(b); }
 function person(id){ return PEOPLE.find(p=>p.id===id)||PEOPLE[0]; }
 function stype(id){ return SHIFT_TYPES.find(t=>t.id===id)||SHIFT_TYPES[SHIFT_TYPES.length-1]; }
+/* a shift can hold several types; older shifts only have a single .type */
+function typesOf(s){ return Array.isArray(s.types)&&s.types.length ? s.types : [s.type||'library']; }
+function tIcons(s){ return typesOf(s).map(t=>stype(t).icon).join(''); }
+function tLabel(s){ return typesOf(s).map(t=>stype(t).label).join(' + '); }
 function whoName(w){ return w==='both' ? PEOPLE[0].name+' + '+PEOPLE[1].name : person(w).name; }
 function hexA(hex,a){ const c=hex.replace('#',''); return 'rgba('+parseInt(c.slice(0,2),16)+','+parseInt(c.slice(2,4),16)+','+parseInt(c.slice(4,6),16)+','+a+')'; }
 function chipCss(w){
@@ -1758,10 +1842,18 @@ function renderCal(){
   const lbl=document.getElementById('cal-label'); if(lbl) lbl.textContent=calLabel();
   document.querySelectorAll('.cal-viewbtn').forEach(b=>b.classList.toggle('on', b.dataset.v===calView));
   const body=document.getElementById('cal-body'); if(!body) return;
-  if (calCollapsed){ body.innerHTML=''; return; }
+  if (calCollapsed){ body.innerHTML=''; calDrawn=''; return; }
+  const view=calView+ymd(calAnchor), same=view===calDrawn, SCROLLERS=['.wk-grid','.hr-wrap','.hr-scroll'];
+  const pos=same ? SCROLLERS.map(q=>{ const el=body.querySelector(q); return el&&[el.scrollLeft,el.scrollTop]; }) : [];
+  calDrawn=view;
   if (calView==='hours')      body.innerHTML=calHoursHTML();
   else if (calView==='month') body.innerHTML=calMonthHTML();
   else                        body.innerHTML=calWeekHTML();
+  refreshShiftCounts();
+  if (same){
+    SCROLLERS.forEach((q,i)=>{ const el=body.querySelector(q); if (el&&pos[i]) [el.scrollLeft,el.scrollTop]=pos[i]; });
+    return;
+  }
   /* nudge horizontal scroll so today is in view */
   if (calView==='week'){
     const g=body.querySelector('.wk-grid'), t=g&&g.querySelector('.wk-day.today');
@@ -1780,12 +1872,11 @@ function calWeekHTML(){
   for (let i=0;i<7;i++){
     const d=addDays(s,i), ds=ymd(d), isT=sameDay(d,today);
     const chips=shiftsOn(ds).map(sh=>{
-      const ty=stype(sh.type);
-      return `<button class="wk-chip" style="${chipCss(sh.who)}"
+      return `<button class="wk-chip" data-shift="${sh.id}" style="${chipCss(sh.who)}"
         onclick="openShiftModal('${sh.id}')"
-        title="${esc(ty.label)} — ${esc(whoName(sh.who))}${sh.note?' · '+esc(sh.note):''}">
-        <span class="wk-time">${fmtRangeT(sh.start,sh.end)}</span>
-        <span class="wk-who">${ty.icon} ${esc(whoName(sh.who))}</span>
+        title="${esc(tLabel(sh))} — ${esc(whoName(sh.who))}${sh.note?' · '+esc(sh.note):''}">
+        <span class="wk-time">${fmtRangeT(sh.start,sh.end)}<span class="sh-n" data-n="${sh.id}"></span></span>
+        <span class="wk-who">${tIcons(sh)} ${esc(whoName(sh.who))}</span>
       </button>`;
     }).join('');
     cols+=`<div class="wk-day${isT?' today':''}">
@@ -1825,12 +1916,11 @@ function calHoursHTML(){
     const blocks=shiftsOn(ds).map(sh=>{
       const top=Math.max(0,(toMin(sh.start)-DAY_START)/60*HOUR_PX);
       const h=Math.max(16,(toMin(sh.end)-toMin(sh.start))/60*HOUR_PX-2);
-      const ty=stype(sh.type);
-      return `<button class="hr-shift" style="top:${top}px;height:${h}px;${chipCss(sh.who)}"
+      return `<button class="hr-shift" data-shift="${sh.id}" style="top:${top}px;height:${h}px;${chipCss(sh.who)}"
         onclick="event.stopPropagation();openShiftModal('${sh.id}')"
-        title="${esc(ty.label)} — ${esc(whoName(sh.who))}${sh.note?' · '+esc(sh.note):''}">
-        <span class="hs-1">${ty.icon} ${esc(whoName(sh.who))}</span>
-        <span class="hs-2">${fmtRangeT(sh.start,sh.end)}</span>
+        title="${esc(tLabel(sh))} — ${esc(whoName(sh.who))}${sh.note?' · '+esc(sh.note):''}">
+        <span class="hs-1">${tIcons(sh)} ${esc(whoName(sh.who))}</span>
+        <span class="hs-2">${fmtRangeT(sh.start,sh.end)}<span class="sh-n" data-n="${sh.id}"></span></span>
       </button>`;
     }).join('');
     let now='';
@@ -1873,11 +1963,10 @@ function calMonthHTML(){
     const out=d.getMonth()!==mo, isT=sameDay(d,today);
     const list=shiftsOn(ds);
     const chips=list.slice(0,3).map(sh=>{
-      const ty=stype(sh.type);
-      return `<button class="mo-chip" style="${chipCss(sh.who)}"
+      return `<button class="mo-chip" data-shift="${sh.id}" style="${chipCss(sh.who)}"
         onclick="event.stopPropagation();openShiftModal('${sh.id}')"
-        title="${fmtRangeT(sh.start,sh.end)} · ${esc(ty.label)} — ${esc(whoName(sh.who))}">
-        <span class="ico">${ty.icon}</span><span class="t">${fmtT(sh.start)} ${esc(whoName(sh.who))}</span>
+        title="${fmtRangeT(sh.start,sh.end)} · ${esc(tLabel(sh))} — ${esc(whoName(sh.who))}">
+        <span class="ico">${tIcons(sh)}</span><span class="t">${fmtT(sh.start)} ${esc(whoName(sh.who))}</span>
       </button>`;
     }).join('');
     const more=list.length>3?`<span class="mo-more">+${list.length-3}</span>`:'';
@@ -1889,9 +1978,10 @@ function calMonthHTML(){
 }
 
 /* ──────── SHIFT MODAL ──────── */
-window.openShiftModal = function (id, dateStr, start, end) {
+window.openShiftModal = function (id, dateStr, start, end, link) {
+  document.getElementById('shift-body').innerHTML = '';
   if (id && shifts[id]) {
-    shiftDraft = { ...shifts[id] };
+    shiftDraft = { ...shifts[id], types:[...typesOf(shifts[id])] };
   } else {
     const ds = dateStr || ymd(new Date());
     const L = libFor(fromYMD(ds));
@@ -1900,7 +1990,8 @@ window.openShiftModal = function (id, dateStr, start, end) {
       start: start || (L ? L.open  : '09:00'),
       end:   end   || (L ? L.close : '17:00'),
       who: store.get('lastWho') || 'leah',
-      type:'library', note:'', repeat:'0',
+      types:['library'], note:'', repeat:'0',
+      subs:[], links: link ? [link] : [],
     };
   }
   renderShiftModal();
@@ -1915,6 +2006,7 @@ window.shiftBackdropClick = function (e) { if (e.target.id === 'shift-backdrop')
 function renderShiftModal(){
   const d=shiftDraft; if(!d) return;
   const editing=!!d.id;
+  const pending=document.getElementById('shift-add')?.value||'';   /* half-typed item survives a redraw */
   const dotColor = d.who==='both' ? PEOPLE[2].color : person(d.who).color;
   document.getElementById('shift-eyebrow').innerHTML =
     `<div style="width:7px;height:7px;border-radius:50%;background:${dotColor}"></div>${editing?'Edit shift':'New shift'}`;
@@ -1927,7 +2019,7 @@ function renderShiftModal(){
   ).join('');
 
   const typeBtns=SHIFT_TYPES.map(t=>
-    `<button class="lbl-btn${d.type===t.id?' on':''}" onclick="shiftSet('type','${t.id}')">${t.icon} ${t.label}</button>`
+    `<button class="lbl-btn${d.types.includes(t.id)?' on':''}" onclick="shiftType('${t.id}')">${t.icon} ${t.label}</button>`
   ).join('');
 
   const L=libFor(fromYMD(d.date));
@@ -1952,12 +2044,16 @@ function renderShiftModal(){
        <div class="pri-group">${whoBtns}</div>
      </div>
      <div>
-       <div class="f-label">Type</div>
+       <div class="f-label">Type <span class="f-hint">— pick any that apply</span></div>
        <div class="label-group">${typeBtns}</div>
      </div>
      <div class="preset-row">
        <button class="preset" onclick="presetLib()">☕ Library open–close${L?` (${fmtRangeT(L.open,L.close)})`:''}</button>
        <button class="preset" onclick="presetPastry()">🥐 8am pastry run</button>
+     </div>
+     <div>
+       <div class="f-label">To do on this shift</div>
+       <div id="shift-list"></div>
      </div>
      <div>
        <div class="f-label">Note</div>
@@ -1978,25 +2074,234 @@ function renderShiftModal(){
            <button class="btn btn-danger" onclick="deleteShift('${d.id}')">Delete</button>
            <button class="btn btn-ghost" title="Copy this shift to the same day next week" onclick="dupNextWeek('${d.id}')">→ next wk</button>
            <a class="btn btn-ghost" style="text-decoration:none;display:inline-flex;align-items:center"
-             target="_blank" rel="noopener" title="Add this shift to a Google Calendar" href="${gcalURL(d)}">GCal ↗</a>
+             target="_blank" rel="noopener" title="Add this shift to a Google Calendar" id="shift-gcal" href="${gcalURL(d)}">GCal ↗</a>
          </div>`
       : `<span class="meta-text">Shows for everyone on the board</span>`)
     + `<button class="btn btn-primary" onclick="saveShift()">${editing?'Save':'Add shift'}</button>`;
+
+  shiftListKey=''; refreshShiftList();
+  const add=document.getElementById('shift-add'); if(add) add.value=pending;
+}
+
+/* ──────── SHIFT CHECKLIST + BOARD LINKS ────────
+   · a shift's own items live on the shift:  shift.subs = [{id,title,done}]
+   · board work points at its shift:         task.shiftId / subtask.shiftId
+   So a linked item is the same item in both places: tick it once, done everywhere. */
+const CLOCK='<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><circle cx="6" cy="6" r="4.8"/><path d="M6 3.4V6l1.8 1.1"/></svg>';
+
+function findItem(l){
+  const p=db.projects?.[l.pid], t=p?.tasks?.[l.tid]; if(!t) return null;
+  const s=l.sid ? (t.subtasks||[]).find(x=>x.id===l.sid) : null;
+  if (l.sid&&!s) return null;
+  return { ...l, p, t, s, item:s||t, done: s ? !!s.done : t.column==='done' };
+}
+function eachItem(fn){
+  (db.projectOrder||[]).forEach(pid=>Object.values(db.projects[pid]?.tasks||{}).forEach(t=>{
+    fn({pid,tid:t.id}, t);
+    (t.subtasks||[]).forEach(s=>fn({pid,tid:t.id,sid:s.id}, s));
+  }));
+}
+function linkedTo(id){
+  const out=[]; eachItem((l,it)=>{ if(it.shiftId===id) out.push(findItem(l)); });
+  return out;
+}
+function setShift(l,id){
+  const f=findItem(l); if(!f) return;
+  if (id) f.item.shiftId=id; else delete f.item.shiftId;
+}
+function draftSubs(){                       /* saved shift → live list, new shift → draft */
+  const o=(shiftDraft.id&&shifts[shiftDraft.id])||shiftDraft;
+  return o.subs || (o.subs=[]);
+}
+function draftLinks(){ return shiftDraft.id ? linkedTo(shiftDraft.id) : (shiftDraft.links||[]).map(findItem).filter(Boolean); }
+function commitSubs(){ if(shiftDraft.id&&shifts[shiftDraft.id]) saveShifts(); refreshShiftList(); refreshShiftCounts(); }
+function freshSubs(s){ return (s.subs||[]).map(x=>({ id:uid(), title:x.title, done:false })); }
+
+/* done/total on each calendar chip — filled in place, blank when there's nothing to do */
+function refreshShiftCounts(){
+  const n={};
+  const add=(id,done)=>{ const c=n[id]||(n[id]=[0,0]); c[1]++; if(done) c[0]++; };
+  Object.values(shifts).forEach(s=>(s?.subs||[]).forEach(x=>add(s.id,x.done)));
+  eachItem((l,it)=>{ if(it.shiftId) add(it.shiftId, l.sid ? it.done : it.column==='done'); });
+  document.querySelectorAll('[data-n]').forEach(el=>{
+    const c=n[el.dataset.n]; el.textContent=c?c[0]+'/'+c[1]:'';
+  });
+}
+
+function shiftListHTML(){
+  const own=draftSubs().map(s=>
+    `<div class="mrow${s.done?' done':''}">
+       <input type="checkbox" class="mcheck" ${s.done?'checked':''} onchange="shiftSubToggle('${s.id}')">
+       <input type="text" class="mtitle" data-fkey="ssub:${s.id}" value="${esc(s.title)}"
+         onblur="shiftSubPatch('${s.id}',this.value)" onkeydown="if(event.key==='Enter')this.blur()">
+       <button class="mdel" title="Remove" onclick="shiftSubDel('${s.id}')">×</button>
+     </div>`).join('');
+
+  const links=draftLinks(), has=new Set(links.map(f=>f.tid+'|'+(f.sid||'')));
+  const linked=links.map(f=>{
+    const a=`'${f.pid}','${f.tid}','${f.sid||''}'`, subs=f.s?[]:(f.t.subtasks||[]);
+    const src=esc(f.p.name)+(f.s?' › '+esc(f.t.title):'')+(subs.length?` · ${subs.filter(x=>x.done).length}/${subs.length}`:'');
+    return `<div class="mrow${f.done?' done':''}">
+       <input type="checkbox" class="mcheck" ${f.done?'checked':''} onchange="linkToggle(${a})">
+       <button class="sl-main" title="Open task" onclick="linkOpen('${f.pid}','${f.tid}')">${esc(f.item.title)}<span class="sl-src">${src}</span></button>
+       <button class="mdel" title="Take off this shift (stays on the board)" onclick="linkRemove(${a})">×</button>
+     </div>`; }).join('');
+
+  const on=it=>shifts[it.shiftId]&&it.shiftId!==shiftDraft.id ? ' (on '+shiftDay(shifts[it.shiftId])+')' : '';
+  const groups=(db.projectOrder||[]).map(pid=>{
+    const p=db.projects[pid]; if(!p||p.archived) return '';
+    let o='';
+    COLS.filter(c=>c.id!=='done').forEach(c=>(p.columns[c.id]||[]).forEach(tid=>{
+      const t=p.tasks[tid]; if(!t||has.has(tid+'|')) return;
+      o+=`<option value="${pid}|${tid}">${esc(t.title)}${on(t)}</option>`;
+      (t.subtasks||[]).forEach(s=>{
+        if(!s.done&&s.title&&!has.has(tid+'|'+s.id)) o+=`<option value="${pid}|${tid}|${s.id}">&nbsp;&nbsp;↳ ${esc(s.title)}${on(s)}</option>`;
+      });
+    }));
+    return o?`<optgroup label="${esc(p.name)}">${o}</optgroup>`:'';
+  }).join('');
+
+  return `<div class="sub-list">${own}${linked}</div>
+    <div class="sl-add">
+      <input class="f-input" id="shift-add" data-fkey="subadd:shift" placeholder="+ item" onkeydown="shiftAddKey(event)">
+      ${groups?`<select class="f-input" title="Put a task or subtask from the board on this shift" onchange="linkAdd(this.value)">
+        <option value="">+ from board</option>${groups}</select>`:''}
+    </div>`;
+}
+function refreshShiftList(){
+  const box=document.getElementById('shift-list'); if(!box||!shiftDraft) return;
+  const g=document.getElementById('shift-gcal'); if(g) g.href=gcalURL(shiftDraft);
+  const html=shiftListHTML(); if(html===shiftListKey) return;
+  shiftListKey=html;
+  const f=captureFocus(), typed=document.getElementById('shift-add')?.value||'';
+  box.innerHTML=html;
+  document.getElementById('shift-add').value=typed;
+  if (f&&(f.key==='subadd:shift'||f.key.startsWith('ssub:'))) restoreFocus(f);
+}
+function addShiftItem(){
+  const el=document.getElementById('shift-add'), v=(el?.value||'').trim();
+  if(!v) return false;
+  el.value=''; draftSubs().push({ id:uid(), title:v, done:false });
+  return true;
+}
+window.shiftAddKey = function(e){ if(e.key==='Enter'&&addShiftItem()) commitSubs(); };
+window.shiftSubToggle = function(id){ const s=draftSubs().find(x=>x.id===id); if(s){ s.done=!s.done; commitSubs(); } };
+window.shiftSubPatch = function(id,v){
+  if(!shiftDraft) return;
+  const s=draftSubs().find(x=>x.id===id); v=v.trim();
+  if(!s||!v||s.title===v) return;
+  s.title=v; shiftListKey=shiftListHTML();   /* field already shows it: no redraw, so the click that blurred it still lands */
+  commitSubs();
+};
+window.shiftSubDel = function(id){ const a=draftSubs(), i=a.findIndex(x=>x.id===id); if(i>=0){ a.splice(i,1); commitSubs(); } };
+
+window.linkAdd = function(v){
+  if(!v||!shiftDraft) return;
+  const [pid,tid,sid]=v.split('|'), l={pid,tid,sid};
+  if (shiftDraft.id){ setShift(l,shiftDraft.id); save(); render(); }
+  else { (shiftDraft.links||(shiftDraft.links=[])).push(l); refreshShiftList(); }
+};
+window.linkRemove = function(pid,tid,sid){
+  if (shiftDraft.id){ setShift({pid,tid,sid},null); save(); render(); }
+  else { shiftDraft.links=shiftDraft.links.filter(l=>!(l.tid===tid&&(l.sid||'')===sid)); refreshShiftList(); }
+};
+window.linkToggle = function(pid,tid,sid){
+  const f=findItem({pid,tid,sid}); if(!f) return;
+  if (f.s) f.s.done=!f.s.done;
+  else moveTaskIn(f.p, tid, f.t.column, f.done ? (f.t.doneFrom||'thisweek') : 'done');
+  save(); render();
+};
+window.linkOpen = function(pid,tid){ if(pid!==activeProject) switchProject(pid); openModal(tid); };
+
+/* ──────── SHIFT PICKER (from a task or subtask) ──────── */
+function shiftDay(s){ const d=fromYMD(s.date); return d.toLocaleDateString('en-US',{weekday:'short'})+' '+d.getDate(); }
+function whoColor(s){ return person(s.who).color; }
+function pickBtn(tid, sub, task){
+  const it=sub||task, s=it.shiftId&&shifts[it.shiftId];
+  const click=`onclick="event.stopPropagation();openPick(event,'${tid}','${sub?sub.id:''}')"`;
+  if(!s) return `<button class="pick" title="Put on a shift" aria-label="Put on a shift" ${click}>${CLOCK}</button>`;
+  const late=s.date<ymd(new Date())&&!(sub?sub.done:task.column==='done');
+  return `<button class="pick set${late?' late':''}" title="${esc(tLabel(s))} — ${esc(whoName(s.who))}, ${fmtDate(s.date)} ${fmtRangeT(s.start,s.end)}" ${click}><i style="background:${whoColor(s)}"></i>${shiftDay(s)}</button>`;
+}
+function shiftField(t){
+  const s=t.shiftId&&shifts[t.shiftId];
+  return `<button class="f-input shift-field${s?'':' none'}" onclick="event.stopPropagation();openPick(event,'${t.id}','')">${s
+    ? `<i style="background:${whoColor(s)}"></i>${shiftDay(s)} · ${fmtRangeT(s.start,s.end)} · ${tIcons(s)} ${esc(whoName(s.who))}`
+    : 'Not on a shift'}</button>`;
+}
+window.openPick = function(e,tid,sid){
+  const f=findItem({pid:activeProject,tid,sid}); if(!f) return;
+  pick={tid,sid};
+  const cur=shifts[f.item.shiftId]?f.item.shiftId:null, today=ymd(new Date());
+  const list=Object.values(shifts).filter(s=>s&&s.date&&(s.date>=today||s.id===cur))
+    .sort((a,b)=>a.date.localeCompare(b.date)||toMin(a.start)-toMin(b.start));
+  const m=document.getElementById('pickmenu');
+  m.innerHTML=`<div class="pm-head">Put on a shift</div>`
+    + (list.length?list.map(s=>`<button class="pm-item${s.id===cur?' on':''}" onclick="pickShift('${s.id}')">
+        <i style="background:${whoColor(s)}"></i><span>${shiftDay(s)} · ${fmtRangeT(s.start,s.end)}</span><small>${tIcons(s)} ${esc(whoName(s.who))}</small></button>`).join('')
+      :'<div class="pm-none">No upcoming shifts yet.</div>')
+    + `<div class="pm-sep"></div><button class="pm-item pm-act" onclick="pickNew()">+ New shift</button>`
+    + (cur?`<button class="pm-item pm-act" onclick="pickShift('')">Take off shift</button>`:'');
+  m.style.display='block'; m.scrollTop=0;
+  const r=e.currentTarget.getBoundingClientRect(), h=m.offsetHeight, w=m.offsetWidth;
+  m.style.left=Math.max(8,Math.min(r.left,innerWidth-w-8))+'px';
+  m.style.top=(r.bottom+4+h<=innerHeight-8 ? r.bottom+4 : Math.max(8,r.top-h-4))+'px';
+};
+function closePick(){ pick=null; document.getElementById('pickmenu').style.display='none'; }
+window.pickShift = function(id){
+  if(!pick) return;
+  const {tid,sid}=pick; closePick();
+  setShift({pid:activeProject,tid,sid},id); save(); render();
+  if (openId===tid) renderModal(tid);
+};
+window.pickNew = function(){
+  if(!pick) return;
+  const l={pid:activeProject,...pick}; closePick(); closeModal();
+  openShiftModal(null,undefined,undefined,undefined,l);
+};
+document.addEventListener('click', e=>{ if(pick&&!e.target.closest('#pickmenu')) closePick(); });
+document.addEventListener('scroll', e=>{ if(pick&&e.target.id!=='pickmenu') closePick(); }, true);
+
+/* drag a task card from the board onto a shift */
+function attachShiftDrop(){
+  const body=document.getElementById('cal-body');
+  const clear=()=>body.querySelectorAll('.shift-drop').forEach(x=>x.classList.remove('shift-drop'));
+  body.addEventListener('dragover', e=>{
+    if(!drag) return;
+    clear();
+    const c=e.target.closest?.('[data-shift]'); if(!c) return;
+    e.preventDefault(); c.classList.add('shift-drop');
+  });
+  body.addEventListener('dragleave', e=>{ if(!body.contains(e.relatedTarget)) clear(); });
+  body.addEventListener('drop', e=>{
+    const c=e.target.closest?.('[data-shift]'); clear();
+    if(!drag||!c) return;
+    e.preventDefault();
+    setShift({pid:activeProject,tid:drag.taskId}, c.dataset.shift);
+    drag=null; save(); render();
+  });
 }
 
 window.shiftSet    = function(f,v){ if(!shiftDraft) return; shiftDraft[f]=v; renderShiftModal(); };
+window.shiftType   = function(id){          /* toggle, but always keep at least one */
+  if(!shiftDraft) return;
+  const on=new Set(shiftDraft.types);
+  if (on.has(id)) { if (on.size>1) on.delete(id); } else on.add(id);
+  shiftDraft.types=SHIFT_TYPES.map(t=>t.id).filter(t=>on.has(t));
+  renderShiftModal();
+};
 window.shiftNote   = function(v){ if(shiftDraft) shiftDraft.note=v; };
 window.shiftRepeat = function(v){ if(shiftDraft) shiftDraft.repeat=v; };
 window.presetLib = function(){
   if(!shiftDraft) return;
   const L=libFor(fromYMD(shiftDraft.date));
-  shiftDraft.type='library';
+  shiftDraft.types=['library'];
   if (L){ shiftDraft.start=L.open; shiftDraft.end=L.close; }
   renderShiftModal();
 };
 window.presetPastry = function(){
   if(!shiftDraft) return;
-  shiftDraft.type='pastry'; shiftDraft.start='08:00'; shiftDraft.end='08:30';
+  shiftDraft.types=['pastry']; shiftDraft.start='08:00'; shiftDraft.end='08:30';
   renderShiftModal();
 };
 
@@ -2006,38 +2311,51 @@ window.saveShift = function(){
   if(toMin(d.end)<=toMin(d.start)){ alert('End time needs to be after start time.'); return; }
   store.set('lastWho', d.who);
   const reps = d.id ? 0 : (parseInt(d.repeat||'0',10)||0);
-  const base={...d}; delete base.repeat;
+  addShiftItem();                            /* anything typed but not entered yet */
+  const base={...d, subs:draftSubs(), type:d.types[0]};   /* .type kept for older open tabs */
+  const links=d.id?[]:(d.links||[]);
+  delete base.repeat; delete base.links;
   if(!base.id) base.id=uid();
   base.createdAt = base.createdAt || new Date().toISOString();
   shifts[base.id]=base;
   for(let k=1;k<=reps;k++){
-    const c={...base, id:uid(), date:ymd(addDays(fromYMD(base.date),7*k))};
+    const c={...base, id:uid(), subs:freshSubs(base), date:ymd(addDays(fromYMD(base.date),7*k))};
     shifts[c.id]=c;
   }
-  saveShifts(); closeShiftModal(); renderCal();
+  links.forEach(l=>setShift(l,base.id));
+  closeShiftModal(); saveShifts(); renderCal();
+  if (links.length) { save(); render(); }
 };
 window.deleteShift = function(id){
   if(!confirm('Delete this shift?')) return;
+  const links=linkedTo(id);
+  links.forEach(l=>setShift(l,null));        /* board items stay, just unassigned */
   delete shifts[id];
-  saveShifts(); closeShiftModal(); renderCal();
+  closeShiftModal(); saveShifts(); renderCal();
+  if (links.length) { save(); render(); }
 };
 window.dupNextWeek = function(id){
   const s=shifts[id]; if(!s) return;
-  const c={...s, id:uid(), date:ymd(addDays(fromYMD(s.date),7))};
+  const c={...s, id:uid(), subs:freshSubs(s), date:ymd(addDays(fromYMD(s.date),7))};
   shifts[c.id]=c;
   saveShifts(); closeShiftModal(); renderCal();
 };
 
 /* google calendar hand-offs */
+function shiftDetails(s){
+  const own=(s.id&&shifts[s.id]||s).subs||[];
+  const items=own.map(x=>x.title).concat(s.id?linkedTo(s.id).map(f=>f.item.title):[]);
+  return [s.note, ...items.map(t=>'• '+t)].filter(Boolean).join('\n');
+}
 function gcalURL(s){
   const ds=s.date.replace(/-/g,'');
-  const ty=stype(s.type);
+  const notes=shiftDetails(s);
   const p=new URLSearchParams({
     action:'TEMPLATE',
-    text:`${ty.icon} ${ty.label} — ${whoName(s.who)}`,
+    text:`${tIcons(s)} ${tLabel(s)} — ${whoName(s.who)}`,
     dates:`${ds}T${s.start.replace(':','')}00/${ds}T${s.end.replace(':','')}00`,
-    details:(s.note?s.note+'\n':'')+'From the Gratified ops board',
-    location:s.type==='library'?LIB_LOC:'',
+    details:(notes?notes+'\n':'')+'From the Gratified ops board',
+    location:typesOf(s).includes('library')?LIB_LOC:'',
   });
   return 'https://calendar.google.com/calendar/render?'+p.toString();
 }
@@ -2047,15 +2365,15 @@ window.exportICS = function(){
   const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Gratified//ops//EN'];
   Object.values(shifts).forEach(s=>{
     if(!s||!s.date) return;
-    const ds=s.date.replace(/-/g,''), ty=stype(s.type);
+    const ds=s.date.replace(/-/g,''), notes=shiftDetails(s);
     lines.push('BEGIN:VEVENT',
       'UID:'+s.id+'@gratified',
       'DTSTAMP:'+stamp,
       'DTSTART:'+ds+'T'+s.start.replace(':','')+'00',
       'DTEND:'+ds+'T'+s.end.replace(':','')+'00',
-      'SUMMARY:'+escICS(ty.icon+' '+ty.label+' — '+whoName(s.who)));
-    if (s.note) lines.push('DESCRIPTION:'+escICS(s.note));
-    if (s.type==='library') lines.push('LOCATION:'+escICS(LIB_LOC));
+      'SUMMARY:'+escICS(tIcons(s)+' '+tLabel(s)+' — '+whoName(s.who)));
+    if (notes) lines.push('DESCRIPTION:'+escICS(notes));
+    if (typesOf(s).includes('library')) lines.push('LOCATION:'+escICS(LIB_LOC));
     lines.push('END:VEVENT');
   });
   lines.push('END:VCALENDAR');
@@ -2092,6 +2410,7 @@ function checkGate() {
 /* ──────── KEYBOARD SHORTCUTS ──────── */
 document.addEventListener('keydown', e => {
   if (gateVisible()) return;
+  if (e.key === 'Escape' && pick) { closePick(); return; }
   const tag = (document.activeElement?.tagName||'').toLowerCase();
   const typing = tag==='input' || tag==='textarea' || document.activeElement?.isContentEditable;
   if (typing) return;
@@ -2103,12 +2422,16 @@ document.addEventListener('keydown', e => {
     el?.focus();
   }
   if (e.key === 's') { e.preventDefault(); openShiftModal(null); }
-  if (e.key === 'Escape') { closeModal(); closeProjSettings(); closeShiftModal(); }
+  if (e.key === 'Escape') {
+    if (openId) closeModal();                /* top layer first */
+    else { closeProjSettings(); closeShiftModal(); }
+  }
 });
 
 /* ──────── INIT ──────── */
 populateLabelSel();
 attachProjbarDnD();
+attachShiftDrop();
 renderCal();
 checkGate();
 </script>
