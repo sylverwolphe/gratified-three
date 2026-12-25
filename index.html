@@ -771,6 +771,15 @@
         .map-legend i { width: 9px; height: 9px; transform: rotate(45deg); background: var(--pin); display: inline-block; }
         .map-legend i.home { width: 11px; height: 11px; background: var(--gold); border: 2px solid var(--deep-red); }
 
+        .caterers { margin: clamp(20px, 3vw, 36px) 0 0; }
+        .caterer-list {
+            list-style: none;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 1.2rem 2rem;
+            margin-top: 1.2rem;
+        }
+
         /* ===== ABOUT ===== */
         .about-col {
             max-width: 560px;
@@ -1116,6 +1125,24 @@
                     </aside>
                 </div>
 
+                <article class="section caterers fade-in" aria-labelledby="caterers-title">
+                    <h3 class="card-title" id="caterers-title">Recommended caterers</h3>
+                    <p class="card-kicker">all local</p>
+                    <ul class="caterer-list">
+                        <li>
+                            <p class="event-title">Arizmendi Bakery</p>
+                            <p class="event-meta">Pastries<br>Valencia St<br>Can help with pickup</p>
+                        </li>
+                        <li>
+                            <p class="event-title">extraVEGANza</p>
+                            <p class="event-meta">All vegan + gluten free<br>1355 Market St (inside The Mart SF)</p>
+                        </li>
+                        <li>
+                            <p class="event-title">Peasant Pies</p>
+                            <p class="event-meta">Pies baked on Irving St<br>30+ year San Francisco business</p>
+                        </li>
+                    </ul>
+                </article>
             </div>
         </section>
 
